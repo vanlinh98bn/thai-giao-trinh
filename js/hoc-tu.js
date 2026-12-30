@@ -58,7 +58,7 @@ function batDau({ on, moi }, kho, ten, bai) {
 }
 function traLoi(k) {
   const { buoc, o, hoi, tin } = HOC; if (!hoi || HOC.bam !== null || !hoi.chon[k]) return;
-  const w = buoc[o].w, t = tin[w[0]], ok = hoi.chon[k].dung; HOC.bam = k;
+  const w = buoc[o].w, t = tin[w[0]], ok = hoi.chon[k].dung; HOC.bam = k; ghiCau(hoi.kieu === "nghe" ? "ng" : "tv", ok, w[0]);
   if (ok) t.con--; else { t.sai = true; buoc.splice(Math.min(o + 4, buoc.length), 0, { k: "hoi", w }); navigator.vibrate?.(150); }
   if (!t.con) xongTu(w[0], t.sai);
   vePhien(); if (tuDoc() && coTieng()) docMay(w[0]); $(".phan-hoi")?.scrollIntoView({ block: "nearest", behavior: "smooth" });

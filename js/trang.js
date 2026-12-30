@@ -41,6 +41,3 @@ async function trangTra() {
     $("#kq").innerHTML = trong.filter((t) => !am || dau(t) === am).map((t) => theTu(t, { appGhiChuTu: { [t[0]]: `${t.bai.cuon.ten}, bài ${t.bai.so}` } })).join(""); };
   $$("[data-b]").forEach((n) => (n.onclick = () => { loc = n.dataset.b; $$("[data-b]").forEach((x) => x.setAttribute("aria-pressed", x === n)); ve(); })); ve();
 }
-function trangTienDo() {
-  chinh().innerHTML = `<h1>Tiến độ</h1><div class="so to"><span><b>${chuoi()}</b> ngày liền</span><span><b>${soTuDaHoc()}</b> từ đã học</span></div><section class="the"><h2>Vai khi nói</h2>${chonVai()}${nutGat()}</section>${veDongBo()}<section class="the"><h2>Về nội dung</h2><p>Chép theo bộ giáo trình tiếng Thái của Trường ĐH Ngoại ngữ – ĐHQG Hà Nội (tác giả Sơ cấp 1: Nguyễn Mai Phương; Sơ cấp 2: Nguyễn Thị Vân Chi). Dùng để tự học. Phần app thêm: nghĩa câu hội thoại, mẹo, câu hỏi thêm.</p></section>`;
-}

@@ -115,12 +115,13 @@ function dbHenGui() {
 
 // ---------- Nói chuyện với máy chủ ----------
 function dbGoi(phuongThuc, ma, than, giuKetNoi) {
+  var chuThan = than ? JSON.stringify(than) : undefined;
   return fetch(DB_API, {
     method: phuongThuc,
     headers: { "Content-Type": "application/json", "X-Ma-Dong-Bo": ma },
-    body: than ? JSON.stringify(than) : undefined,
+    body: chuThan,
     cache: "no-store",
-    keepalive: !!giuKetNoi
+    keepalive: !!giuKetNoi && new Blob([chuThan || ""]).size < 6e4   // trình duyệt từ chối keepalive khi thân quá 64 KB
   }).then(function (tl) {
     return tl.json().catch(function () { return {}; }).then(function (noiDung) { return { ma: tl.status, noiDung: noiDung }; });
   });
