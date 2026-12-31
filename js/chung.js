@@ -14,7 +14,7 @@ function apDungCD() { document.body.classList.toggle("an-nghia", !CD.nghia); doc
 function doiCD(k, v) { CD[k] = v; ghi("cai-dat", CD); apDungCD(); }
 const theoVai = (s) => { const nam = CD.vai === "nam"; return s.replaceAll("{toi}", nam ? "ผม" : "ดิฉัน").replaceAll("{chan}", nam ? "ผม" : "ฉัน").replaceAll("{nu}", nam ? "ผม" : "หนู").replaceAll("{khaq}", nam ? "ครับ" : "คะ").replaceAll("{kha}", nam ? "ครับ" : "ค่ะ"); };
 
-// ---- Tiếng ---- thứ tự ưu tiên: người Thái đọc trong sách → giọng thu sẵn của app → giọng Thái của trình duyệt (chỉ khi không tải được tệp thu sẵn)
+// ---- Tiếng ---- thứ tự ưu tiên: người Thái đọc trong sách → giọng Thái có sẵn trên máy (trừ câu của vai nam) → giọng thu sẵn của app
 const LOA = new Audio(); LOA.preload = "auto"; let dungO = 0, khiXong = null, giongThai = null, khiHong = null, KHO = "";   // KHO: thư mục giọng thu sẵn, địa chỉ đi kèm nội dung bài đã khóa mã
 const coTieng = () => !!KHO || !!giongThai;
 // Tên tệp thu sẵn = mã băm của câu (bỏ khoảng trắng và dấu |). Phải giống hệt hàm ma() trong cong-cu/giong/tao.mjs.
@@ -36,17 +36,22 @@ function phat(url, o, nut) {
   });
 }
 LOA.addEventListener("error", () => { if (LOA.dataset.url) { if (khiHong) { const f = khiHong; khiHong = null; LOA.dataset.url = ""; return f(); } LOA.dataset.url = ""; baoTin("Không tải được file nghe."); dungTieng(); } });
-function chonGiong() { const g = speechSynthesis.getVoices().filter((v) => /^th\b/i.test(v.lang)); giongThai = g.find((v) => /natural|premium|enhanced/i.test(v.name)) || g[0] || null; }
+// Android ghi th_TH, nơi khác ghi th-TH. Máy có cả giọng nam và nữ thì lấy giọng nữ, vì câu vai nam đã có tệp riêng.
+function chonGiong() { const g = speechSynthesis.getVoices().filter((v) => /^th([-_]|$)/i.test(v.lang)), nu = g.filter((v) => !/niwat|นิวัฒน์|pattara|\bmale/i.test(v.name)), ds = nu.length ? nu : g; giongThai = ds.find((v) => /natural|premium|enhanced/i.test(v.name)) || ds[0] || null; }
+let lanHong = 0;   // giọng của máy hỏng 2 lần thì thôi, dùng tệp thu sẵn tới khi mở lại trang
 if ("speechSynthesis" in window) { chonGiong(); speechSynthesis.addEventListener?.("voiceschanged", chonGiong); }
 // van: một câu, hoặc danh sách câu đọc nối nhau
 async function docMay(van, nut) {
   if (Array.isArray(van)) { for (const v of van) if (!(await docMay(v, nut))) return false; return true; }
   const g = GHI[van]; if (g) return phat(g[0], g[1], nut);
+  const m = maTieng(van); if (!giongThai && "speechSynthesis" in window) chonGiong();
+  if (giongThai && lanHong < 2 && !VAI_NAM.has(m)) { const kq = await docTrinhDuyet(van, nut, { im: !!KHO, cao: VAI_NU2.has(m) ? .8 : 1 }); if (kq !== "hong") return kq; lanHong++; }
   if (!KHO) return docTrinhDuyet(van, nut);
-  const p = phat(KHO + maTieng(van) + ".mp3", null, nut); let thay = null; khiHong = () => { thay = docTrinhDuyet(van, nut); };
+  const p = phat(KHO + m + ".mp3", null, nut); let thay = null; khiHong = () => { thay = docTrinhDuyet(van, nut); };
   const kq = await p; return thay || kq;
 }
-function docTrinhDuyet(van, nut) {
+// im: hỏng thì trả "hong" để nơi gọi phát tệp thu sẵn, không báo lỗi. cao: cao độ, để phân biệt vai nữ thứ hai
+function docTrinhDuyet(van, nut, { im = false, cao = 1 } = {}) {
   dungTieng(); const hong = (t) => { baoTin(t); return Promise.resolve(false); };
   if (!("speechSynthesis" in window)) return hong("Trình duyệt này không đọc được tiếng Thái.");
   if (!giongThai) chonGiong(); if (!giongThai && speechSynthesis.getVoices().length) return hong("Máy chưa có giọng đọc tiếng Thái. Dùng Edge, hoặc cài thêm giọng Thái trong cài đặt máy.");
@@ -55,8 +60,8 @@ function docTrinhDuyet(van, nut) {
   const khuc = []; for (const x of sach.split(" ")) { const c = khuc.at(-1); c && (c + x).length < 160 ? (khuc[khuc.length - 1] = c + " " + x) : khuc.push(x); }
   nut && nut.classList.add("dang-doc");
   return new Promise((ok) => {
-    let i = 0; const xong = (kq) => { if (khiXong !== tat) return; khiXong = null; nut && nut.classList.remove("dang-doc"); ok(kq); }, tat = () => ok(false); khiXong = tat;
-    const doc1 = () => { if (khiXong !== tat) return; if (i >= khuc.length) return xong(true); const c = new SpeechSynthesisUtterance(khuc[i++]); c.lang = "th-TH"; if (giongThai) c.voice = giongThai; c.rate = CD.cham ? .6 : .9; c.onend = doc1; c.onerror = () => xong(false); window.cauDoc = c; speechSynthesis.speak(c); }; doc1();
+    let i = 0, cho = 0; const xong = (kq) => { if (khiXong !== tat) return; clearTimeout(cho); khiXong = null; nut && nut.classList.remove("dang-doc"); ok(kq); }, tat = () => { clearTimeout(cho); ok(false); }; khiXong = tat; if (im) cho = setTimeout(() => { xong("hong"); speechSynthesis.cancel(); }, 5000);   // 5 giây chưa lên tiếng là hỏng
+    const doc1 = () => { if (khiXong !== tat) return; if (i >= khuc.length) return xong(true); const c = new SpeechSynthesisUtterance(khuc[i++]); c.lang = "th-TH"; if (giongThai) c.voice = giongThai; c.rate = CD.cham ? .6 : .9; c.pitch = cao; c.onstart = () => clearTimeout(cho); c.onend = doc1; c.onerror = () => xong(im && i === 1 ? "hong" : false); window.cauDoc = c; speechSynthesis.speak(c); }; doc1();
   });
 }
 
@@ -77,14 +82,16 @@ function moTu(t, moc) {
 }
 
 // ---- Câu hỏi ---- { de, nghe?, chon:[html], dung, giai } hoặc { de, manh:[...], dap:["a|b"], giai }
-function choiCauHoi(khung, ds, xong) {
-  let i = 0, dungSo = 0; const sai = [];
+// tuyChon: truoc = kết quả [1|0] của các câu đã làm (làm tiếp đề dở), sau(q, ok) = gọi sau mỗi câu, cuon = về đầu khung khi sang câu
+const kyNang = (q) => q.kn || (q.manh ? "dc" : q.nghe ? "ng" : "tv");
+function choiCauHoi(khung, ds, xong, { truoc = [], sau, cuon } = {}) {
+  let i = truoc.length, dungSo = truoc.filter(Boolean).length; const sai = ds.filter((_, k) => k < i && !truoc[k]);
   const ve = () => {
     if (i >= ds.length) return xong(dungSo, ds.length, sai);
     const q = ds[i]; let daTra = false;
     khung.innerHTML = `<div class="hoi"><div class="thanh"><i style="width:${i / ds.length * 100}%"></i></div><p class="dem">Câu ${i + 1}/${ds.length}</p><div class="de">${q.de}</div>${q.nghe ? `<button class="nut nghe" data-nghe-lai>Nghe</button>` : ""}<div class="cho-tra"></div><div class="ket" aria-live="polite"></div></div>`;
     const cho = $(".cho-tra", khung), ket = $(".ket", khung);
-    const tra = (ok, dapAn) => { if (daTra) return; daTra = true; ok ? dungSo++ : sai.push(q); ghiCau(q.kn || (q.manh ? "dc" : q.nghe ? "ng" : "tv"), ok, q.tu); ket.className = "ket " + (ok ? "ok" : "hong"); ket.innerHTML = `<b>${ok ? "Đúng rồi!" : "Chưa đúng"}</b>${ok ? "" : `<p>Đáp án: <span class="th">${dapAn}</span></p>`}${q.giai ? `<p>${q.giai}</p>` : ""}<button class="nut" data-tiep>${i + 1 < ds.length ? "Câu tiếp" : "Xem kết quả"}</button>`; q.sauTra?.(); const n = $("[data-tiep]", ket); n.onclick = () => { dungTieng(); i++; ve(); }; n.focus({ preventScroll: true }); n.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+    const tra = (ok, dapAn) => { if (daTra) return; daTra = true; ok ? dungSo++ : sai.push(q); ghiCau(kyNang(q), ok, q.tu); if (q.id) ghiCauSai(q.id, ok); sau?.(q, ok); ket.className = "ket " + (ok ? "ok" : "hong"); ket.innerHTML = `<b>${ok ? "Đúng rồi!" : "Chưa đúng"}</b>${ok ? "" : `<p>Đáp án: <span class="th">${dapAn}</span></p>`}${q.giai ? `<p>${q.giai}</p>` : ""}<button class="nut" data-tiep>${i + 1 < ds.length ? "Câu tiếp" : "Xem kết quả"}</button>`; q.sauTra?.(); const n = $("[data-tiep]", ket); n.onclick = () => { dungTieng(); i++; ve(); if (cuon && i < ds.length) scrollTo(0, 0); }; n.focus({ preventScroll: true }); n.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
     if (q.nghe) { const n = $("[data-nghe-lai]", khung); n.onclick = () => q.nghe(n); if (!q.imLang) q.nghe(n); }
     if (q.chon) {
       const thuTu = q.giuThuTu ? q.chon.map((_, k) => k) : xao(q.chon.map((_, k) => k));

@@ -1,10 +1,10 @@
 // CHUYỂN TRANG VÀ CÁC NÚT DÙNG CHUNG
 async function hienTrang() {
   const p = ++phienVe, [, trang = "", ma, so] = location.hash.split("/"); dungTieng(); document.body.classList.remove("dang-hoc"); $("#o-tu")?.remove(); scrollTo(0, 0);
-  $$("[data-trang]").forEach((a) => a.dataset.trang === (trang === "bai" ? "" : trang) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  $$("[data-trang]").forEach((a) => a.dataset.trang === (({ bai: "", thi: "", "on-cau": "on" })[trang] ?? trang) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   try {
     if (trang === "bai") { const x = BAI.find((b) => b.ma === ma && b.san); if (!x) return void (location.hash = "#/"); chinh().innerHTML = `<p class="mach">Đang mở bài…</p>`; const b = await layBai(ma); if (p === phienVe) trangBai(b, Math.min(6, Math.max(1, +so || 1))); }
-    else if (trang === "on") await (ma ? hocBai(ma) : veFlashcard()); else if (trang === "tra") await trangTra(); else if (trang === "tien-do") trangTienDo(); else trangChu();
+    else if (trang === "on") await (ma ? hocBai(ma) : veFlashcard()); else if (trang === "on-cau") await trangOnCau(); else if (trang === "thi") await trangThi(ma); else if (trang === "tra") await trangTra(); else if (trang === "tien-do") trangTienDo(); else trangChu();
   } catch (e) { if (p !== phienVe) return; if (e.khoa) return veKhoa(); console.warn(e); chinh().innerHTML = `<section class="khu-choi"><h2>Chưa mở được</h2><p>Kiểm tra mạng rồi thử lại.</p><button class="nut" onclick="hienTrang()">Thử lại</button></section>`; }
 }
 document.addEventListener("click", (e) => {

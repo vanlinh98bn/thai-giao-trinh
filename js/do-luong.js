@@ -15,7 +15,7 @@ function chepSo() {
 const ghiDiem = (ma, p) => ghi("diem", [...doc("diem", []), [ngay(), ma, p]].slice(-500));
 for (const s of ["pointerdown", "keydown", "scroll"]) addEventListener(s, () => (lucCham = Date.now()), { passive: true, capture: true });
 // Chỉ tính giờ khi đang mở bài, flashcard hoặc tra từ, và có thao tác trong 90 giây qua hoặc đang phát tiếng
-const dangHocThat = () => document.visibilityState === "visible" && /^#\/(bai|on|tra)/.test(location.hash) && (Date.now() - lucCham < 9e4 || !LOA.paused);
+const dangHocThat = () => document.visibilityState === "visible" && /^#\/(bai|on|tra|thi)/.test(location.hash) && (Date.now() - lucCham < 9e4 || !LOA.paused || !!window.speechSynthesis?.speaking);
 let nhip = 0; setInterval(() => { if (dangHocThat()) GOM.p += 10; if (++nhip % 3 === 0) chepSo(); }, 1e4);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") chepSo(); }); addEventListener("pagehide", chepSo); addEventListener("hashchange", chepSo);
 
@@ -43,10 +43,12 @@ const thanhNgang = (ten, pt, ghiThem) => `<div class="ngang"><span>${ten}<small>
 function goiY() {
   const on = canOn().length, san = BAI.filter((b) => b.san), yeu = san.map((b) => [b, diemBai(b.ma).cao]).filter(([, d]) => d != null && d < 90).sort((a, b) => a[1] - b[1])[0], tiep = san.find((b) => !xongBuoc(b.ma, 6)), r = gomNgay(Array.from({ length: 30 }, (_, i) => themNgay(-i))), kn = Object.entries(r.k).filter(([k, [n]]) => k !== "noi" && n >= 10).map(([k, [n, d]]) => [k, phanTram(d, n)]).sort((a, b) => a[1] - b[1])[0], l = [];
   if (on) l.push(["#/on", `Ôn ${on} từ đến hạn`, "Ôn đúng ngày thì nhớ lâu hơn"]);
+  const cau = cauDenHan().length; if (cau) l.push(["#/on-cau", `Ôn ${cau} câu đã sai`, "Ngữ pháp, nghe, đọc, ghép câu"]);
   if (yeu) l.push([`#/bai/${yeu[0].ma}/6`, `Làm lại bài kiểm tra: ${chu(yeu[0].viet)}`, `${yeu[0].cuon.ten}, bài ${yeu[0].so}, cao nhất ${yeu[1]}%`]);
   if (kn && kn[1] < 80) l.push([`#/bai/${(tiep || san.at(-1)).ma}/${{ np: 3, tv: 1 }[kn[0]] || 4}`, `Tập thêm phần ${KY_NANG[kn[0]].toLowerCase()}`, `30 ngày qua đúng ${kn[1]}%, thấp nhất trong các kỹ năng`]);
+  const de = CUON.flatMap(cacDe).find((x) => x.cao == null && x.bai.every((b) => xongBuoc(b.ma, 6))); if (de) l.push([`#/thi/${de.ma}`, `${de.ten} ${de.cuon.ten}`, `Đã học xong ${de.pham}, làm ${soCauDe(de.loai)} câu để xem còn hổng chỗ nào`]);
   if (tiep) l.push([`#/bai/${tiep.ma}/${[1, 2, 3, 4, 5, 6].find((x) => !xongBuoc(tiep.ma, x))}`, `${soBuoc(tiep.ma) ? "Học tiếp" : "Bắt đầu"}: ${chu(tiep.viet)}`, `${tiep.cuon.ten}, bài ${tiep.so}, xong ${soBuoc(tiep.ma)}/6 bước`]);
-  return l.slice(0, 3);
+  return l.slice(0, 4);
 }
 function veHoatDong(g) {
   const n = +DO.khoang, cac = Array.from({ length: n }, (_, i) => themNgay(i - n + 1)), [ten, lay, dv] = SO_DO[DO.so], nhom = n === 84 ? Array.from({ length: 12 }, (_, i) => cac.slice(i * 7, i * 7 + 7)) : cac.map((c) => [c]), so = nhom.map((x) => gomNgay(x)), r = gomNgay(cac), hoc = cac.filter((c) => { const x = gomNgay([c]); return x.p || x.n || x.tu || doc("ngay", []).includes(c); }).length;
@@ -58,9 +60,9 @@ function veHoatDong(g) {
   $$("[data-khoang]", g).forEach((b) => (b.onclick = () => { DO.khoang = b.dataset.khoang; veHoatDong(g); $(`[data-khoang="${DO.khoang}"]`, g).focus(); })); $$("[data-so-do]", g).forEach((b) => (b.onclick = () => { DO.so = b.dataset.soDo; veHoatDong(g); $(`[data-so-do="${DO.so}"]`, g).focus(); })); noiCot(g);
 }
 function veDiem(g) {
-  const san = BAI.filter((b) => b.san), l = doc("diem", []).slice(-20), ten = (ma) => { const b = san.find((x) => x.ma === ma); return b ? `${b.cuon.ten}, bài ${b.so}` : ma; };
+  const san = BAI.filter((b) => b.san), l = doc("diem", []).slice(-20), ten = (ma) => { const b = san.find((x) => x.ma === ma), d = !b && timDe(ma); return b ? `${b.cuon.ten}, bài ${b.so}` : d ? `${d.ten} ${d.cuon.ten}` : ma; };
   g.innerHTML = (l.length > 1 ? bieuDoCot(l.map(([d, ma, p]) => ({ nhan: ngayNgan(d), ten: `${ten(ma)}, ngày ${ngayNgan(d)}`, v: p })), "%", `Điểm ${l.length} lần kiểm tra gần nhất (%). Đường đứt: mức đạt 80%`, 80) : "") + CUON.map((q) => { const ds = san.filter((b) => b.cuon === q), co = ds.map((b) => diemBai(b.ma).cao).filter((x) => x != null), xong = ds.filter((b) => xongBuoc(b.ma, 6)).length, dang = ds.some((b) => soBuoc(b.ma));
-    return `<details class="bang-so cuon-diem" ${dang ? "open" : ""}><summary>${q.ten}<small>${xong}/${ds.length} bài xong${co.length ? `, điểm trung bình ${Math.round(co.reduce((a, b) => a + b) / co.length)}%` : ""}</small></summary><table class="bang so-lieu"><thead><tr><th>Bài</th><th>Bước</th><th>Luyện tập</th><th>Kiểm tra</th><th>Số lần</th></tr></thead><tbody>${ds.map((b) => { const d = diemBai(b.ma), lt = luyenBai(b.ma); return `<tr><td><a href="#/bai/${b.ma}/1">${b.so}. ${chu(b.viet)}</a></td><td>${soBuoc(b.ma)}/6</td><td>${lt == null ? "–" : lt + "%"}</td><td>${d.cao == null ? "–" : `<b>${d.cao}%</b>${d.cao < 80 ? "<small>chưa đạt</small>" : ""}`}</td><td>${d.lan || "–"}</td></tr>`; }).join("")}</tbody></table></details>`; }).join(""); noiCot(g);
+    return `<details class="bang-so cuon-diem" ${dang ? "open" : ""}><summary>${q.ten}<small>${xong}/${ds.length} bài xong${co.length ? `, điểm trung bình ${Math.round(co.reduce((a, b) => a + b) / co.length)}%` : ""}</small></summary><table class="bang so-lieu"><thead><tr><th>Bài</th><th>Bước</th><th>Luyện tập</th><th>Kiểm tra</th><th>Số lần</th></tr></thead><tbody>${ds.map((b) => { const d = diemBai(b.ma), lt = luyenBai(b.ma); return `<tr><td><a href="#/bai/${b.ma}/1">${b.so}. ${chu(b.viet)}</a></td><td>${soBuoc(b.ma)}/6</td><td>${lt == null ? "–" : lt + "%"}</td><td>${d.cao == null ? "–" : `<b>${d.cao}%</b>${d.cao < 80 ? "<small>chưa đạt</small>" : ""}`}</td><td>${d.lan || "–"}</td></tr>`; }).join("")}${cacDe(q).map((x) => `<tr><td><a href="#/thi/${x.ma}">${x.ten}</a></td><td>–</td><td>–</td><td>${x.cao == null ? "–" : `<b>${x.cao}%</b>${x.cao < 80 ? "<small>chưa đạt</small>" : ""}`}</td><td>${diemBai(x.ma).lan || "–"}</td></tr>`).join("")}</tbody></table></details>`; }).join(""); noiCot(g);
 }
 // Phần từ vựng cần đủ kho từ của các bài: vẽ số đã học trước, tải xong thì thêm tổng số từ và nghĩa
 async function veTuVung(g) {
